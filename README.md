@@ -7,28 +7,22 @@ subplace of a Roblox game, then launching straight into it.
 
 The walkthrough below uses **Slap Battles** as a running example.
 
-### 1. Search for a game
+### 1. Find a game
 
-Type a partial name on the home screen. Results update live as you type.
+Type a partial name on the home screen and live search results appear below
+it. A blank query instead shows your **Recents** — below, the home screen is
+showing a previously-launched Slap Battles subplace ready to jump back into.
 
-![Searching for a game](docs/screenshots/01-search.png)
-<!--
-  SCREENSHOT PENDING: capture this on the Windows host after running the
-  cross-compiled binary (see Build / Run below) — type "slap battles" into
-  the home screen and screenshot the live results underneath it.
--->
+![Home screen: Recents list](docs/screenshots/01-search.png)
 
 ### 2. Pick a subplace
 
 Selecting a game shows every subplace (teleport destination) it has, by name
-— the header shows the total count. Roblox doesn't expose a live player count
-per subplace, so this screen is just names; pick the one you want to join.
+— the header shows the total count (71 for Slap Battles). Roblox doesn't
+expose a live player count per subplace, so this screen is just names; pick
+the one you want to join.
 
 ![Picking a subplace](docs/screenshots/02-subplaces.png)
-<!--
-  SCREENSHOT PENDING: capture the subplace-picker screen after selecting
-  Slap Battles from search, showing its list of subplaces.
--->
 
 ### 3. Browse that subplace's servers
 
@@ -46,11 +40,6 @@ Move the highlighted selection with the arrow keys (or `w`/`s` on this
 screen) to the server instance you want to join.
 
 ![Picking a specific low-population instance](docs/screenshots/03-pick-instance.png)
-<!--
-  SCREENSHOT PENDING: capture the server-list screen for a chosen subplace,
-  with the cursor moved onto a specific low-population row, right before
-  pressing Enter.
--->
 
 ### 5. Launch
 
