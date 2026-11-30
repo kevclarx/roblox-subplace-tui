@@ -59,6 +59,11 @@ from inside the container, then run the result from a native host terminal:
   state. A search result pushes the subplace picker; picking a subplace there pushes
   the server list for just that one subplace. A Recents entry skips the picker
   entirely and jumps straight to its server list (see below).
+- **Quit confirmation on the first screen**: Escape with nothing left to pop to
+  (i.e. on the home screen) doesn't quit immediately — it sets `App.confirmingQuit`,
+  which takes over `View()` with a centered dialog until the user presses Y/Enter
+  (quit) or any other key (cancel, back to normal operation). Escape on a deeper
+  screen still just pops, unaffected.
 - **GameSource interface**: the home screen depends only on
   `domain.GameSource.Search(ctx, query) ([]GameSummary, error)`; `robloxapi`'s
   omni-search is the only implementation today. A future cookie-authenticated
@@ -75,16 +80,38 @@ from inside the container, then run the result from a native host terminal:
   (bounded by a generous defensive page cap, not a practical truncation point) so
   the user can page/scroll through the full live list — not a fanned-out,
   multi-subplace aggregate. The header shows the total server count.
-- **Live auto-refresh**: the server list silently re-fetches every 10s
-  (`refreshInterval` in `servers_screen.go`) so player counts/ping stay current while
-  the user is deciding; the panel header shows a live indicator ("● live — updated
-  Ns ago, auto-refreshes every 10s") so this is visible, not implicit. A transient
-  refresh failure keeps showing the last-known-good rows rather than blanking the
-  screen. Driven by two self-rescheduling `tea.Tick` loops (`tickMsg` for the
-  display clock, `refreshTickMsg` for the actual refetch), each carrying the
-  originating screen's pointer so a tick that outlives its screen (user navigated
-  away) is harmlessly ignored by whichever screen is active when it arrives — no
+- **Live auto-refresh is page-1-only by design**: the server list silently
+  re-fetches every 10s (`refreshInterval` in `servers_screen.go`) so player
+  counts/ping stay current, but the refresh fetch itself passes
+  `ServerListOptions{MaxPages: 1}` — only the initial (non-refresh) load does
+  the full exhaustive walk. This went through three iterations, not the
+  original design: re-walking every page every second reliably tripped
+  Roblox's rate limit for popular places (confirmed live against Slap
+  Battles' root place — a full walk failed even with 5 retries of
+  exponential backoff); switching the refresh itself to page-1-only helped
+  but didn't fully fix it, since even a *single* request/second page-1 fetch
+  against this endpoint was confirmed to trip the rate limit on its own,
+  regardless of place size or popularity; 5s then also tripped it in
+  practice — hence 10s for `refreshInterval`. Verified empirically (against
+  Slap Battles) that page 1 is in fact globally ascending by player count
+  relative to page 2, so it reliably surfaces the
+  current lowest-population servers without the cost of the full walk. The
+  panel header shows a live indicator ("● live — updated Ns ago, auto-refreshes
+  every 10s") so this is visible, not implicit. A transient refresh failure
+  keeps showing the last-known-good rows rather than blanking the screen, and
+  `truncated` is only updated from the initial full load (a refresh reporting
+  truncated=true is expected, not a real "list too big" signal). Driven by two
+  self-rescheduling `tea.Tick` loops (`tickMsg` for the display clock,
+  `refreshTickMsg` for the actual refetch), each carrying the originating
+  screen's pointer so a tick that outlives its screen (user navigated away) is
+  harmlessly ignored by whichever screen is active when it arrives — no
   explicit timer teardown needed.
+- **429 resilience**: `robloxapi.Client.getWithRetry` retries HTTP 429s up to
+  `maxRateLimitRetries` (5) with capped exponential backoff (500ms→5s,
+  honoring `Retry-After` when present), and `ServersForPlace` paces itself
+  with a small delay (`interPageDelay`, 200ms) between successive pages — both
+  exist specifically because a full multi-page walk for a very popular place
+  reliably trips Roblox's rate limit otherwise.
 - **Recents is subplace-granular, not game-granular**: it remembers `(universeID,
   placeID, gameName, subplaceName)`, never a specific server instance (those are
   ephemeral) — selecting a Recents entry re-fetches that subplace's *current* live

@@ -6,6 +6,7 @@ package ui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"github.com/kevclarx/roblox-subplace-tui/internal/domain"
 	"github.com/kevclarx/roblox-subplace-tui/internal/recents"
@@ -22,6 +23,12 @@ type App struct {
 	width, height int
 
 	stack []tea.Model
+
+	// confirmingQuit is set when Escape is pressed on the first screen
+	// (nothing left to pop back to) — rather than quitting immediately, a
+	// confirmation dialog takes over the view until the user confirms or
+	// cancels.
+	confirmingQuit bool
 }
 
 // NewApp builds the root model. Call tea.NewProgram(NewApp(...)) to run it.
@@ -54,6 +61,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(cmds...)
 
 	case tea.KeyMsg:
+		if a.confirmingQuit {
+			switch msg.String() {
+			case "y", "Y", "enter":
+				return a, tea.Quit
+			default:
+				a.confirmingQuit = false
+				return a, nil
+			}
+		}
+
 		if msg.String() == "esc" {
 			if len(a.stack) > 1 {
 				a.stack = a.stack[:len(a.stack)-1]
@@ -62,7 +79,8 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return a, nil
 			}
-			return a, tea.Quit
+			a.confirmingQuit = true
+			return a, nil
 		}
 		updated, cmd := a.active().Update(msg)
 		a.stack[len(a.stack)-1] = updated
@@ -94,5 +112,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) View() string {
+	if a.confirmingQuit {
+		return a.renderQuitConfirm()
+	}
 	return a.active().View()
+}
+
+func (a *App) renderQuitConfirm() string {
+	box := quitConfirmStyle.Render("Quit roblox-subplace-tui?\n\nPress Y to confirm, any other key to cancel.")
+	if a.width <= 0 || a.height <= 0 {
+		return box
+	}
+	return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center, box)
 }

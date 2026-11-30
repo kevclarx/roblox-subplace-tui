@@ -7,12 +7,14 @@ import (
 	"github.com/kevclarx/roblox-subplace-tui/internal/domain"
 )
 
-// FlattenSinglePlace fetches every running server for one known place and
+// FlattenSinglePlace fetches running servers for one known place (per opts
+// — the caller decides full-exhaustive vs. a cheap page-1-only check) and
 // wraps them into domain.FlatServerRow, sorted ascending by current player
-// count (least-populated first) — client-side, since the API's own
-// sortOrder is known-unreliable.
-func (c *Client) FlattenSinglePlace(ctx context.Context, placeID int64, placeName string) ([]domain.FlatServerRow, bool, error) {
-	servers, truncated, err := c.ServersForPlace(ctx, placeID, ServerListOptions{})
+// count (least-populated first) — client-side; verified empirically that
+// Roblox's own sortOrder=Asc is in fact globally ascending across pages
+// here, but we still sort defensively rather than trust it outright.
+func (c *Client) FlattenSinglePlace(ctx context.Context, placeID int64, placeName string, opts ServerListOptions) ([]domain.FlatServerRow, bool, error) {
+	servers, truncated, err := c.ServersForPlace(ctx, placeID, opts)
 	if err != nil {
 		return nil, false, err
 	}

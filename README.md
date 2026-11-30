@@ -29,10 +29,14 @@ the one you want to join.
 Every currently-running server for that one subplace, sorted ascending by
 player count (least-populated first) with ping alongside, and the total
 server count in the header. This list is **live** — it silently re-fetches
-every 10 seconds so the numbers stay current while you decide, and the panel
-shows "● live — updated Ns ago, auto-refreshes every 10s" so that's visible
-rather than a surprise. It's also fully paged in: every server, not just a
-sample, so Page Up/Page Down (and Home/End) work to flip through a long list.
+every 10 seconds so the numbers stay reasonably current while you decide, and
+the panel shows "● live — updated Ns ago, auto-refreshes every 10s" so that's
+visible rather than a surprise. The initial load fetches every page, so Page
+Up/Page Down (and Home/End) work to flip through a long list; the
+auto-refresh itself only re-checks the first page (confirmed to reliably
+contain the lowest-population servers) rather than re-walking the whole
+list every time. 10s was chosen after both 1s and 5s still tripped Roblox's
+rate limit on their own, regardless of how small or popular the subplace was.
 
 ### 4. Pick a specific server instance
 

@@ -29,4 +29,10 @@ var (
 	errStyle = lipgloss.NewStyle().
 			Bold(true).
 			Foreground(errColor)
+
+	quitConfirmStyle = lipgloss.NewStyle().
+				Border(lipgloss.RoundedBorder()).
+				BorderForeground(errColor).
+				Padding(1, 3).
+				Bold(true)
 )

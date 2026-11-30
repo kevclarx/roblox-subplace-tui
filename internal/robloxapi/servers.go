@@ -4,9 +4,18 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/kevclarx/roblox-subplace-tui/internal/domain"
 )
+
+// interPageDelay is a small pause between successive page requests within
+// one ServersForPlace call. Fetching every page for a very popular place
+// (hundreds of running servers) is several rapid sequential requests,
+// which in practice trips Roblox's rate limit after only 3-4 of them —
+// this pacing makes that much less likely in the first place, on top of
+// getWithRetry's backoff for when it still happens.
+const interPageDelay = 200 * time.Millisecond
 
 // ServerListOptions bounds a ServersForPlace fetch.
 type ServerListOptions struct {
@@ -83,6 +92,12 @@ func (c *Client) ServersForPlace(ctx context.Context, placeID int64, opts Server
 			return servers, false, nil
 		}
 		cursor = resp.NextPageCursor
+
+		select {
+		case <-time.After(interPageDelay):
+		case <-ctx.Done():
+			return servers, false, ctx.Err()
+		}
 	}
 
 	return servers, true, nil

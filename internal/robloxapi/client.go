@@ -78,34 +78,48 @@ func (c *Client) doJSON(ctx context.Context, url string, out interface{}) error 
 	return nil
 }
 
-// getWithRetry retries exactly once on HTTP 429, honoring Retry-After when
-// present. FlattenUniverseServers fans out several concurrent requests and
-// can realistically trip a rate limit, even though that's not explicitly
-// part of the product spec.
-func (c *Client) getWithRetry(ctx context.Context, url string) (*http.Response, error) {
-	resp, err := c.get(ctx, url)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusTooManyRequests {
-		return resp, nil
-	}
+// maxRateLimitRetries bounds how many times getWithRetry will retry a 429
+// before giving up. A single retry proved too weak in practice: fetching
+// every page for a very popular place (hundreds of running servers) is
+// several rapid sequential requests, which reliably trips Roblox's rate
+// limit after only 3-4 of them — one retry just hits the same wall again.
+const maxRateLimitRetries = 5
 
-	wait := 1 * time.Second
-	if ra := resp.Header.Get("Retry-After"); ra != "" {
-		if secs, perr := strconv.Atoi(ra); perr == nil && secs > 0 {
-			wait = time.Duration(secs) * time.Second
+// getWithRetry retries HTTP 429s with capped exponential backoff (starting
+// at 500ms, doubling, capped at 5s per wait), honoring Retry-After when
+// present. Bounded by both maxRateLimitRetries and the caller's ctx, so a
+// sustained outage still fails rather than retrying forever.
+func (c *Client) getWithRetry(ctx context.Context, url string) (*http.Response, error) {
+	backoff := 500 * time.Millisecond
+
+	for attempt := 0; ; attempt++ {
+		resp, err := c.get(ctx, url)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != http.StatusTooManyRequests || attempt >= maxRateLimitRetries {
+			return resp, nil
+		}
+
+		wait := backoff
+		if ra := resp.Header.Get("Retry-After"); ra != "" {
+			if secs, perr := strconv.Atoi(ra); perr == nil && secs > 0 {
+				wait = time.Duration(secs) * time.Second
+			}
+		}
+		resp.Body.Close()
+
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+
+		backoff *= 2
+		if backoff > 5*time.Second {
+			backoff = 5 * time.Second
 		}
 	}
-	resp.Body.Close()
-
-	select {
-	case <-time.After(wait):
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-
-	return c.get(ctx, url)
 }
 
 func (c *Client) get(ctx context.Context, url string) (*http.Response, error) {

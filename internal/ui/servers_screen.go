@@ -17,7 +17,13 @@ import (
 )
 
 // refreshInterval is how often the server list silently re-fetches so
-// player counts/ping stay live while the user is browsing it.
+// player counts/ping stay live while the user is browsing it. Both 1s and
+// 5s were tried and reverted: sustained polling against this endpoint at
+// either cadence was enough on its own to trip Roblox's rate limit,
+// independent of pagination or how popular the place is — retry/backoff
+// can't fix that since retrying just spends more of an already-exhausted
+// budget. 10s gives the rate limiter more reliable room to recover between
+// requests.
 const refreshInterval = 10 * time.Second
 
 // serversScreen shows one subplace's currently running server instances —
@@ -119,10 +125,25 @@ func (s *serversScreen) fetchCmd(isRefresh bool) tea.Cmd {
 	placeID := s.place.PlaceID
 	placeName := s.place.Name
 
+	// The initial load fetches every page (so Page Up/Down browsing works
+	// on the complete list). The recurring 1s auto-refresh only re-checks
+	// page 1: verified empirically that Roblox's sortOrder=Asc is globally
+	// ascending across the page boundary here, so page 1 alone reliably
+	// contains the current lowest-population servers — and fetching just
+	// one page avoids re-running the full, many-page walk (which trips
+	// Roblox's rate limit for very popular places) every single second.
+	opts := robloxapi.ServerListOptions{}
+	if isRefresh {
+		opts.MaxPages = 1
+	}
+
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		// Generous timeout: a full exhaustive fetch for a very popular place
+		// (many pages) now paces itself and retries 429s with backoff rather
+		// than failing fast, so it can legitimately take tens of seconds.
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		rows, truncated, err := client.FlattenSinglePlace(ctx, placeID, placeName)
+		rows, truncated, err := client.FlattenSinglePlace(ctx, placeID, placeName, opts)
 		return serversLoadedMsg{rows: rows, truncated: truncated, err: err, isRefresh: isRefresh}
 	}
 }
@@ -138,7 +159,13 @@ func (s *serversScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.loading = false
 		s.refreshing = false
 		s.loadErr = msg.err
-		s.truncated = msg.truncated
+		if !msg.isRefresh {
+			// A refresh deliberately only fetches page 1, which reports
+			// truncated=true whenever there's more than one page — that's
+			// expected refresh behavior, not a real "list too big" signal,
+			// so only the initial full load updates this.
+			s.truncated = msg.truncated
+		}
 		if msg.err == nil {
 			s.rows = msg.rows
 			s.lastUpdated = time.Now()
